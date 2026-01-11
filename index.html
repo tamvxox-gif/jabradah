@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>جبرده</title>
+    <!-- Firebase SDKs (Compat version for simple HTML usage) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        :root {
+            --primary-blue: #0044cc;
+            --dark-blue: #001a66;
+            --active-blue: #0055ff;
+            --text-color: #ffffff;
+            --bg-color: #121212;
+            --modal-bg: rgba(0, 0, 0, 0.98);
+            --gold: #ffd700;
+            --green: #28a745;
+            --red: #dc3545;
+        }
+
+        * { box-sizing: border-box; user-select: none; }
+
+        /* Hide Scrollbars */
+        ::-webkit-scrollbar { display: none; }
+        * { -ms-overflow-style: none; scrollbar-width: none; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 0; height: 100vh;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        /* --- شاشات الدخول --- */
+        .full-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg-color); z-index: 5000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+        }
+        .hidden { display: none !important; }
+
+        .btn-large {
+            padding: 20px 40px; font-size: 2rem; border-radius: 10px; border: none; 
+            cursor: pointer; color: white; width: 300px; margin: 10px;
+            transition: transform 0.2s;
+        }
+        .btn-large:hover { transform: scale(1.05); }
+        .bg-blue { background: var(--primary-blue); }
+        .bg-green { background: var(--green); }
+
+        input.code-input {
+            padding: 15px; font-size: 2rem; text-align: center; border-radius: 10px; 
+            background: #222; color: white; border: 2px solid #555; letter-spacing: 5px; text-transform: uppercase;
+        }
+
+        /* --- اللوحة --- */
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 5px 15px; background: #222; border-bottom: 2px solid #444; margin-bottom: 5px;
+        }
+        .room-code { color: var(--gold); font-family: monospace; font-size: 1.5rem; font-weight: bold; }
+
+        .game-area { display: flex; flex-direction: column; height: 100%; gap: 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        
+        .board {
+            display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: auto repeat(5, minmax(60px, 1fr));
+            gap: 8px; flex-grow: 1; overflow-y: auto; min-height: 50vh;
+        }
+
+        /* رأس الفئة */
+        .cat-cell {
+            background: linear-gradient(180deg, #333, #555);
+            display: flex; align-items: center; justify-content: center; text-align: center;
+            font-weight: bold; font-size: 1.3vw; border: 2px solid #000;
+            color: white; padding: 5px; text-shadow: 1px 1px 2px black;
+        }
+        .host-editable { cursor: pointer; border: 2px dashed #777; }
+        .host-editable:hover { background: #444; border-color: var(--gold); }
+
+        /* أزرار الأسئلة */
+        .tile {
+            background-color: var(--primary-blue); color: white;
+            font-family: 'Impact', sans-serif; font-size: 3vw;
+            border: 2px solid #000; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            position: relative;
+        }
+        .tile:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 5px 15px rgba(0,0,0,0.5); z-index: 2; border-color: var(--gold); }
+        .tile.answered { background-color: #444 !important; color: #ccc !important; border-color: #666 !important; cursor: default; opacity: 1 !important; box-shadow: none; }
+        .tile.answered:hover { transform: none; box-shadow: none; border-color: #666; }
+        
+        /* تأثير التوهج */
+        @keyframes glow {
+            0% { box-shadow: 0 0 5px var(--gold); transform: scale(1); background-color: var(--active-blue); }
+            50% { box-shadow: 0 0 25px var(--gold); transform: scale(1.05); background-color: #3385ff; border-color: white; }
+            100% { box-shadow: 0 0 5px var(--gold); transform: scale(1); background-color: var(--active-blue); }
+        }
+        
+        @keyframes glowGreen {
+            0% { box-shadow: 0 0 5px #28a745; transform: scale(1); background-color: var(--active-blue); border-color: #28a745; }
+            50% { box-shadow: 0 0 25px #28a745; transform: scale(1.05); background-color: #28a745; border-color: white; }
+            100% { box-shadow: 0 0 5px #28a745; transform: scale(1); background-color: var(--active-blue); border-color: #28a745; }
+        }
+        @keyframes glowYellow {
+            0% { box-shadow: 0 0 5px #ffd700; transform: scale(1); background-color: var(--active-blue); border-color: #ffd700; }
+            50% { box-shadow: 0 0 25px #ffd700; transform: scale(1.05); background-color: #ffd700; border-color: white; }
+            100% { box-shadow: 0 0 5px #ffd700; transform: scale(1); background-color: var(--active-blue); border-color: #ffd700; }
+        }
+        .tile.glowing-green { animation: glowGreen 1s infinite; z-index: 10; }
+        .tile.glowing-yellow { animation: glowYellow 1s infinite; z-index: 10; }
+
+        /* --- منطقة الفرق --- */
+        .teams-container {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+            flex: 0 0 auto; padding: 10px; min-height: 280px;
+        }
+
+        .team-box {
+            background: #1a1a1a; border: 3px solid #444; border-radius: 12px;
+            display: flex; flex-direction: column; padding: 10px;
+            position: relative; overflow: hidden;
+            transition: box-shadow 0.3s, border-color 0.3s;
+        }
+
+        .team-input {
+            background: transparent; border: none; border-bottom: 1px solid #555;
+            color: white; font-size: 1.8rem; text-align: center; width: 100%; margin-bottom: 5px;
+        }
+        .team-input:disabled { border-bottom: none; color: #ddd; }
+
+        .score-val {
+            font-size: 4rem; font-weight: bold; font-family: monospace; 
+            color: var(--gold); text-align: center; cursor: default;
+            text-shadow: 2px 2px 0 #000; margin: 5px 0;
+        }
+        .score-val.editable { cursor: pointer; }
+        .score-val.editable:hover { color: white; }
+
+        /* منطقة الصور */
+        .avatars-area {
+            flex-grow: 1; display: flex; flex-wrap: wrap; justify-content: center; 
+            gap: 10px; align-content: center; padding: 5px;
+            background: rgba(255,255,255,0.05); border-radius: 8px; margin: 10px 0;
+            overflow-y: auto; min-height: 110px; z-index: 5;
+        }
+        .pfp-wrapper { position: relative; width: 90px; height: 90px; margin: 55px 5px 5px 5px; background: #222; border-radius: 8px; border: 1px solid #444; }
+        .pfp-img {
+            width: 100%; height: 100%; /* Big Square */
+            object-fit: cover; border: 3px solid white; border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .crown-icon {
+            position: absolute; top: -55px; left: 50%; transform: translateX(-50%);
+            font-size: 2.5rem; text-shadow: 0 2px 5px black; z-index: 10;
+            animation: bounce 1s infinite alternate;
+        }
+        @keyframes bounce { from { transform: translateX(-50%) translateY(0); } to { transform: translateX(-50%) translateY(-5px); } }
+
+        /* القدرات والتحكم */
+        .controls-row { display: flex; justify-content: center; gap: 5px; margin-top: auto; }
+        .ab-btn { 
+            border: none; padding: 8px 12px; font-weight: bold; color: white; 
+            border-radius: 5px; font-size: 1rem; cursor: pointer; opacity: 1;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        .ab-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        
+        .host-tools { 
+            display: flex; justify-content: center; gap: 5px; margin-top: 5px; 
+            padding-top: 5px; border-top: 1px solid #333; 
+        }
+        .tool-btn {
+            background: #444; color: white; border: 1px solid #666; 
+            padding: 5px 10px; cursor: pointer; border-radius: 4px;
+            transition: background 0.2s;
+        }
+        .tool-btn:hover { background: #666; }
+
+        /* --- النوافذ المنبثقة --- */
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--modal-bg); z-index: 6000;
+            align-items: center; justify-content: center;
+        }
+        .modal-content {
+            width: 95%; height: 95%; display: flex; flex-direction: column; position: relative;
+            overflow-y: auto; -webkit-overflow-scrolling: touch;
+        }
+
+        .q-display {
+            background: #222; border: 2px solid #555; padding: 20px;
+            font-size: 2.5rem; text-align: center; border-radius: 10px; margin-bottom: 10px;
+            min-height: 150px; display: flex; align-items: center; justify-content: center; overflow-y: auto; max-height: 30vh;
+        }
+        
+        .media-container {
+            flex-grow: 1; display: flex; align-items: center; justify-content: center;
+            border: 1px dashed #444; margin-bottom: 10px; position: relative;
+            max-height: 60vh; min-height: 200px;
+        }
+        .media-container img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        .answer-display {
+            background: #003300; border: 2px solid var(--green); color: var(--green);
+            padding: 20px; text-align: center; font-size: 2rem; border-radius: 10px;
+            opacity: 0; transition: 0.3s; margin-bottom: 10px;
+        }
+        .answer-display.show { opacity: 1; }
+
+        .modal-controls { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
+        /* القائمة السياقية (Right Click) */
+        #ctx-menu {
+            position: absolute; background: #eee; border: 1px solid #ccc; 
+            display: none; z-index: 7000; box-shadow: 2px 2px 10px black;
+            border-radius: 5px; min-width: 150px;
+        }
+        #ctx-menu div {
+            padding: 10px; cursor: pointer; color: black; font-weight: bold; border-bottom: 1px solid #ddd;
+        }
+        #ctx-menu div:hover { background: #ddd; }
+
+        /* Scoring Controls in Modal */
+        .score-group { display: flex; flex-direction: column; gap: 5px; align-items: center; background: #2a2a2a; padding: 8px; border-radius: 6px; border: 1px solid #444; }
+        .score-row { display: flex; gap: 5px; }
+        .btn-score { padding: 8px 12px; border: none; border-radius: 4px; color: white; font-weight: bold; cursor: pointer; }
+        .btn-score:hover { opacity: 0.8; }
+        
+        /* Edit Modal Animation */
+        #edit-modal > div {
+            transform: scale(0.9); opacity: 0; animation: popIn 0.3s forwards; width: 600px; max-width: 95%;
+        }
+        @keyframes popIn { to { transform: scale(1); opacity: 1; } }
+
+        .timer-display {
+            font-size: 3rem; font-weight: bold; color: var(--gold);
+            text-align: center; margin: 5px 0; font-family: monospace;
+            text-shadow: 2px 2px 0 #000;
+        }
+
+        .timeout-msg {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 5rem; font-weight: bold; color: var(--red);
+            text-shadow: 0 0 20px red, 0 0 40px darkred;
+            background: rgba(0, 0, 0, 0.9); padding: 30px 50px;
+            border: 5px solid var(--red); border-radius: 20px;
+            z-index: 6500; pointer-events: none;
+            animation: pulse-glow 1s infinite alternate;
+        }
+        @keyframes pulse-glow {
+            from { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 20px red; }
+            to { transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 0 50px red; }
+        }
+        
+        #team-choice-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 8000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px;
+        }
+        
+        #net-log {
+            position: fixed; bottom: 0; right: 0; width: 300px; height: 150px;
+            background: rgba(0,0,0,0.8); color: lime; font-family: monospace;
+            font-size: 0.8rem; overflow-y: auto; padding: 5px; z-index: 9999;
+            pointer-events: none; display: none; /* Hidden by default, toggleable */
+        }
+
+        /* Turn System Styles */
+        .hand-btn {
+            position: absolute; top: 5px; right: 5px;
+            background: none; border: none; font-size: 1.5rem; cursor: pointer;
+            opacity: 0.3; transition: 0.3s; z-index: 20;
+        }
+        .hand-btn.active { opacity: 1; transform: scale(1.2); filter: drop-shadow(0 0 5px white); }
+        
+        .team-box.active-turn-0 { border-color: var(--green); box-shadow: 0 0 20px rgba(40, 167, 69, 0.5); }
+        .team-box.active-turn-1 { border-color: var(--gold); box-shadow: 0 0 20px rgba(255, 215, 0, 0.5); }
+
+        .turn-overlay {
+            position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 20px 40px;
+            border-radius: 15px; font-size: 3rem; font-weight: bold;
+            pointer-events: none; z-index: 9000; opacity: 0;
+            border: 2px solid var(--gold); text-align: center;
+        }
+        .fade-in-out { animation: fadeInOut 3s forwards; }
+        @keyframes fadeInOut { 0% { opacity: 0; transform: translate(-50%, -40%); } 20% { opacity: 1; transform: translate(-50%, -50%); } 80% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -60%); } }
+
+        #kicked-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: black; color: var(--red); z-index: 9999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; font-size: 3rem; font-weight: bold; padding: 20px;
+        }
+
+        /* Chat Features */
+        .chat-btn {
+            position: absolute; bottom: 5px;
+            background: none; border: none; font-size: 1.5rem; cursor: pointer; z-index: 20;
+            transition: 0.2s;
+        }
+        .chat-btn:disabled { filter: grayscale(100%); cursor: not-allowed; opacity: 0.5; }
+        #team-box-0 .chat-btn { left: 5px; }
+        #team-box-1 .chat-btn { right: 5px; }
+
+        .chat-input-area {
+            position: absolute; bottom: 45px; background: #222; padding: 8px;
+            border-radius: 8px; display: none; z-index: 30; border: 1px solid #555;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        #team-box-0 .chat-input-area { left: 5px; }
+        #team-box-1 .chat-input-area { right: 5px; }
+        
+        .chat-bubble {
+            position: absolute; bottom: 100%; left: 0;
+            background: white; color: black; padding: 15px 25px; border-radius: 25px;
+            font-size: 1.8rem; font-weight: bold; white-space: nowrap; z-index: 100;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            animation: floatUp 6s forwards; pointer-events: none;
+            border: 2px solid #ccc;
+        }
+        .chat-bubble::after {
+            content: ''; position: absolute; top: 100%; left: 20px; margin-left: 0;
+            border-width: 10px; border-style: solid; border-color: white transparent transparent transparent;
+        }
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translateY(10px) scale(0.5); }
+            10% { opacity: 1; transform: translateY(0) scale(1); }
+            80% { opacity: 1; transform: translateY(-350px); }
+            100% { opacity: 0; transform: translateY(-400px); }
+        }
+
+        @media (max-width: 768px) {
+            .board { min-height: 40vh; }
+            .teams-container { min-height: auto; padding-bottom: 40px; }
+            .q-display { font-size: 1.5rem; min-height: auto; }
+            .modal-controls { padding-bottom: 30px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="full-screen">
+        <h1 style="font-size: 4rem; margin: 0;">JEOPARDY PRO</h1>
+        <h3 style="color: #888;">Ultimate Host Control</h3>
+        <button class="btn-large bg-blue" onclick="showHostMenu()">HOST GAME</button>
+        <button class="btn-large bg-green" onclick="showJoin()">JOIN GAME</button>
+    </div>
+
+    <div id="host-menu" class="full-screen hidden">
+        <h2>Host Menu</h2>
+        <button class="btn-large bg-blue" onclick="hostNewGame()">Create New Room</button>
+        <div style="display:flex; flex-direction:column; align-items:center; gap:10px; margin-top:20px; border-top:1px solid #333; padding-top:20px;">
+            <h3>OR Enter Existing Room</h3>
+            <input id="host-code-input" class="code-input" placeholder="CODE" maxlength="4">
+            <button class="btn-large bg-green" onclick="hostJoinGame()">Enter as Host</button>
+        </div>
+        <button onclick="hideHostMenu()" style="background:none; border:none; color:#777; cursor:pointer; margin-top:20px;">Back</button>
+    </div>
+
+    <div id="join-screen" class="full-screen hidden">
+        <h2>إعداد اللاعب</h2>
+        <input id="join-code" class="code-input" placeholder="CODE" maxlength="4">
+        
+        <div style="text-align:center; margin: 20px;">
+            <p>اختر صورة (Avatar)</p>
+            <input type="file" id="pfp-upload" hidden accept="image/*" onchange="previewPFP()">
+            <button class="tool-btn" onclick="document.getElementById('pfp-upload').click()" style="padding:10px 20px; font-size:1.2rem;">📂 رفع صورة</button>
+            <br>
+            <img id="pfp-preview" class="pfp-img" style="display:none; margin-top:10px;">
+        </div>
+
+        <button class="btn-large bg-green" onclick="joinGame()">ENTER</button>
+        <button onclick="location.reload()" style="background:none; border:none; color:#777; cursor:pointer;">Back</button>
+    </div>
+    
+    <div id="game-ui" class="game-area hidden">
+        <div class="top-bar">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <div id="role-display" style="font-weight:bold; color: #aaa;">PLAYER</div>
+                <button id="reset-btn" class="tool-btn hidden" onclick="resetGame()" style="background:var(--red);">⚠️ Reset Game</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <div class="room-code">CODE:<span id="code-display" style="margin-left:4px;">----</span></div>
+                <div id="conn-status" style="width:12px; height:12px; border-radius:50%; background:red; border:1px solid #fff;" title="Connection Status"></div>
+                <button id="exit-btn" class="tool-btn" onclick="exitGame()" style="background:#555;">🚪 Exit</button>
+            </div>
+        </div>
+
+        <div id="turn-msg" class="turn-overlay"></div>
+
+        <div id="board" class="board"></div>
+
+        <div class="teams-container">
+            <div id="team-box-0" class="team-box">
+                <button id="hand-0" class="hand-btn hidden" onclick="toggleTurn(0)">✋</button>
+                <input id="name-0" class="team-input" value="Team 1" disabled onchange="updateTeamName(0, this.value)">
+                <div id="score-0" class="score-val" onclick="hostEditScore(0)">0</div>
+                <div id="avatars-0" class="avatars-area"></div>
+                
+                <div class="controls-row">
+                    <button id="ab-0-دبل" class="ab-btn" style="background:#28a745" onclick="useAbility(0, 'دبل')">دبل</button>
+                    <button id="ab-0-3" class="ab-btn" style="background:#007bff" onclick="useAbility(0, '3')">3</button>
+                    <button id="ab-0-💡" class="ab-btn" style="background:#dc3545" onclick="useAbility(0, '💡')">💡</button>
+                </div>
+
+                <div id="host-0" class="host-tools hidden">
+                    <button class="tool-btn" onclick="modScore(0, 25)">+25</button>
+                    <button class="tool-btn" onclick="modScore(0, -25)">-25</button>
+                </div>
+                
+                <button id="chat-btn-0" class="chat-btn">💬</button>
+                <div id="chat-area-0" class="chat-input-area">
+                    <input id="chat-inp-0" style="width:150px; padding:5px; border-radius:4px; border:none;" placeholder="Type..." onkeydown="if(event.key==='Enter') sendComment(0, this)">
+                </div>
+            </div>
+
+            <div id="team-box-1" class="team-box">
+                <button id="hand-1" class="hand-btn hidden" onclick="toggleTurn(1)">✋</button>
+                <input id="name-1" class="team-input" value="Team 2" disabled onchange="updateTeamName(1, this.value)">
+                <div id="score-1" class="score-val" onclick="hostEditScore(1)">0</div>
+                <div id="avatars-1" class="avatars-area"></div>
+                
+                <div class="controls-row">
+                    <button id="ab-1-دبل" class="ab-btn" style="background:#28a745" onclick="useAbility(1, 'دبل')">دبل</button>
+                    <button id="ab-1-3" class="ab-btn" style="background:#007bff" onclick="useAbility(1, '3')">3</button>
+                    <button id="ab-1-💡" class="ab-btn" style="background:#dc3545" onclick="useAbility(1, '💡')">💡</button>
+                </div>
+
+                <div id="host-1" class="host-tools hidden">
+                    <button class="tool-btn" onclick="modScore(1, 25)">+25</button>
+                    <button class="tool-btn" onclick="modScore(1, -25)">-25</button>
+                </div>
+
+                <button id="chat-btn-1" class="chat-btn">💬</button>
+                <div id="chat-area-1" class="chat-input-area">
+                    <input id="chat-inp-1" style="width:150px; padding:5px; border-radius:4px; border:none;" placeholder="Type..." onkeydown="if(event.key==='Enter') sendComment(1, this)">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="q-modal" class="modal">
+        <div class="modal-content">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                <div id="q-meta" style="font-size:1.5rem; color:#888;">Category - 100</div>
+                <button id="host-edit-btn" class="tool-btn hidden" onclick="openEditModal()">✏️</button>
+            </div>
+
+            <div id="q-text" class="q-display">Loading...</div>
+            <div id="timer-val" class="timer-display">60</div>
+            <div id="timeout-msg" class="timeout-msg hidden">TIME'S UP!</div>
+            
+            <div class="media-container">
+                <img id="q-img" style="display:none;">
+                <span id="q-no-img" style="color:#555; font-style: italic;"></span>
+            </div>
+
+            <div id="q-ans" class="answer-display">Answer Here</div>
+
+            <div id="host-q-tools" class="modal-controls hidden">
+                <div class="score-group">
+                    <span style="color:#ccc; font-size:0.9rem;">Team 1</span>
+                    <div class="score-row">
+                        <button class="btn-score bg-green" onclick="hostAward(0, true)">Correct</button>
+                        <button class="btn-score bg-red" onclick="hostAward(0, false)">Wrong</button>
+                    </div>
+                </div>
+                <div class="score-group">
+                    <span style="color:#ccc; font-size:0.9rem;">Team 2</span>
+                    <div class="score-row">
+                        <button class="btn-score bg-green" onclick="hostAward(1, true)">Correct</button>
+                        <button class="btn-score bg-red" onclick="hostAward(1, false)">Wrong</button>
+                    </div>
+                </div>
+
+                <button class="btn-large bg-blue" style="font-size:1.2rem; width:auto; padding:10px 20px;" onclick="revealAnswer()">👁️ Answer</button>
+                <button class="btn-large bg-green" style="font-size:1.2rem; width:auto; padding:10px 20px;" onclick="closeModal(true)">✅ Finish (Close)</button>
+                <button class="btn-large bg-green" style="font-size:1.2rem; width:auto; padding:10px 20px; background:#555;" onclick="addTime()">+15s</button>
+                
+                <div style="border-left:1px solid #555; margin:0 10px;"></div>
+                
+                <input type="file" id="modal-img-upload" hidden onchange="uploadModalImg()">
+                <button class="tool-btn" onclick="document.getElementById('modal-img-upload').click()">📷 Add Img</button>
+                <button class="tool-btn" onclick="deleteModalImg()">🗑️ Del Img</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="edit-modal" class="modal" style="z-index: 7000; background:rgba(0,0,0,0.9);">
+        <div style="background:#333; padding:25px; border-radius:12px; display:flex; flex-direction:column; gap:15px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); border: 1px solid #555;">
+            <h3>تعديل المحتوى</h3>
+            <textarea id="inp-q" rows="4" placeholder="Question" style="padding:10px; font-size:1.1rem; background:#222; color:white; border:1px solid #555; border-radius:5px;"></textarea>
+            <input id="inp-a" placeholder="Answer" style="padding:10px; font-size:1.1rem; background:#222; color:white; border:1px solid #555; border-radius:5px;">
+            <button class="tool-btn" style="background:green" onclick="saveEdit()">SAVE</button>
+            <button class="tool-btn" style="background:red" onclick="document.getElementById('edit-modal').style.display='none'">CANCEL</button>
+        </div>
+    </div>
+
+    <div id="ctx-menu">
+        <div onclick="openEditModal()">✏️ Edit Question</div>
+        <div onclick="resetTileFromCtx()">🔄 Reset Tile</div>
+    </div>
+
+    <div id="pfp-ctx-menu" style="position:absolute; display:none; z-index:7000; background:#eee; border:1px solid #ccc; border-radius:5px; min-width:150px; box-shadow:2px 2px 10px black;">
+        <div onclick="toggleLeader()" style="padding:10px; cursor:pointer; color:black; border-bottom:1px solid #ddd; font-weight:bold;">👑 Toggle Lead</div>
+        <div onclick="kickPlayer()" style="padding:10px; cursor:pointer; color:red; font-weight:bold;">🚫 Kick Player</div>
+    </div>
+
+    <div id="team-choice-modal" class="hidden">
+        <h1 style="color:white; font-size:3rem;">CHOOSE YOUR TEAM</h1>
+        <button class="btn-large bg-green" onclick="pickTeam(0)">TEAM 1 (Green)</button>
+        <button class="btn-large" style="background:var(--gold); color:black;" onclick="pickTeam(1)">TEAM 2 (Yellow)</button>
+    </div>
+
+    <div id="kicked-screen" class="hidden">
+        <div>It seems that you've been kicked by the host. Do you want to re-enter?</div>
+        <button onclick="location.reload()" style="margin-top:20px; padding:10px 20px; font-size:1.5rem; cursor:pointer;">Re-enter</button>
+    </div>
+
+    <script>
+        // --- تهيئة البيانات ---
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyBInLnBqanDxwRZYmzRnZ6sAlvKjElq90Q",
+            authDomain: "jabrada-35829.firebaseapp.com",
+            databaseURL: "https://jabrada-35829-default-rtdb.firebaseio.com",
+            projectId: "jabrada-35829",
+            storageBucket: "jabrada-35829.firebasestorage.app",
+            messagingSenderId: "272759764044",
+            appId: "1:272759764044:web:be7f8516242dfe1f48f0e9",
+            measurementId: "G-Q45TQ2NGLB"
+        };
+
+        // Initialize Firebase
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.database();
+
+        const COLS = 5;
+        const ROWS = 5;
+        const VALUES = [100, 200, 300, 400, 500];
+        
+        let role = 'GUEST';
+        let roomRef = null; // Reference to the specific room in Firebase
+        let myPFP = null;
+        let myID = Math.random().toString(36).substr(2, 9); // Unique ID for this session
+        let myTeam = 0;
+        let rightClickedKey = null; // Key for context menu
+        let rightClickedPFP = null; // { team: 0, id: '...' }
+        let timerInterval = null;
+        let lastTurn = null; // To track changes for animation
+        let hasJoined = false;
+
+        let state = {
+            categories: ["Category 1", "Category 2", "Category 3", "Category 4", "Category 5"],
+            teams: [
+                { name: "Team 1", score: 0, abilities: { "دبل": true, "3": true, "💡": true }, pfps: [], leader: null, muted: false },
+                { name: "Team 2", score: 0, abilities: { "دبل": true, "3": true, "💡": true }, pfps: [], leader: null, muted: false }
+            ],
+            questions: {}, // key: { q, a, answered, image }
+            activeQ: null, // { col, val, key, revealed }
+            highlight: null,
+            turn: null, // 0, 1, or null
+            lastComment: null // { team, id, text, ts }
+        };
+
+        // --- Image Compression Helper ---
+        function compressImage(file, maxWidth, quality, callback) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let w = img.width, h = img.height;
+                    if(w > h) { if(w > maxWidth) { h *= maxWidth/w; w = maxWidth; } }
+                    else { if(h > maxWidth) { w *= maxWidth/h; h = maxWidth; } }
+                    canvas.width = w; canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    callback(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function logNet(msg) { console.log(msg); }
+
+        // --- Touch Support Helper ---
+        function addLongPress(el, callback) {
+            let timer;
+            let longPressed = false;
+            el.addEventListener('touchstart', (e) => {
+                longPressed = false;
+                timer = setTimeout(() => {
+                    longPressed = true;
+                    callback(e.touches[0]);
+                }, 600);
+            }, { passive: true });
+            el.addEventListener('touchend', () => { if(timer) clearTimeout(timer); });
+            el.addEventListener('touchmove', () => { if(timer) clearTimeout(timer); });
+            el.addEventListener('click', (e) => {
+                if(longPressed) { e.preventDefault(); e.stopImmediatePropagation(); }
+            }, true);
+        }
+
+        // --- Start / Join ---
+        function genCode() {
+            return Math.random().toString(36).substring(2, 6).toUpperCase();
+        }
+
+        function showHostMenu() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('host-menu').classList.remove('hidden');
+        }
+
+        function hideHostMenu() {
+            document.getElementById('host-menu').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        function hostNewGame() {
+            const code = genCode();
+            // Check collision just in case
+            db.ref('rooms/' + code).get().then(snap => {
+                if(snap.exists()) hostNewGame(); // Retry
+                else startHostSession(code, true);
+            });
+        }
+
+        function hostJoinGame() {
+            const code = document.getElementById('host-code-input').value.trim().toUpperCase();
+            if(!code) return alert("Enter Code");
+            
+            db.ref('rooms/' + code).get().then(snap => {
+                if(!snap.exists()) {
+                    alert("Room not found!");
+                    return;
+                }
+                const val = snap.val();
+                if(val.hostActive) {
+                    alert("Host is already in this room!");
+                    return;
+                }
+                startHostSession(code, false);
+            });
+        }
+
+        function startHostSession(code, isNew) {
+            role = 'HOST';
+            
+            // Save to localStorage for persistence (Auto-return)
+            localStorage.setItem('jeopardy_room_code', code);
+            localStorage.setItem('jeopardy_role', 'HOST');
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('host-menu').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            document.getElementById('role-display').innerText = "HOST (ADMIN)";
+            document.getElementById('role-display').style.color = "var(--gold)";
+            document.getElementById('code-display').innerText = code;
+            document.getElementById('reset-btn').classList.remove('hidden');
+            
+            // Host Controls
+            document.querySelectorAll('.host-tools').forEach(el => el.classList.remove('hidden'));
+            document.querySelectorAll('.team-input').forEach(el => el.disabled = false);
+            document.querySelectorAll('.score-val').forEach(el => el.classList.add('editable'));
+            document.getElementById('host-q-tools').classList.remove('hidden');
+            document.getElementById('host-edit-btn').classList.remove('hidden');
+            document.querySelectorAll('.hand-btn').forEach(el => el.classList.remove('hidden'));
+
+            // Firebase Setup for Host
+            roomRef = db.ref('rooms/' + code);
+            
+            // If it's a new game (not restored), set initial state
+            if(isNew) {
+                roomRef.set({ ...state, hostActive: true });
+            } else {
+                console.log("Attempting to restore session:", code);
+                roomRef.update({ hostActive: true });
+            }
+
+            // Listen for changes (Sync)
+            // Lock the room (release on disconnect)
+            roomRef.child('hostActive').onDisconnect().set(false);
+            
+            listenToRoom();
+        }
+
+        function showJoin() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('join-screen').classList.remove('hidden');
+        }
+
+        function previewPFP() {
+            const file = document.getElementById('pfp-upload').files[0];
+            if(file) {
+                // Optimized quality for reliable sync (120px is enough for the UI)
+                compressImage(file, 120, 0.7, (dataUrl) => {
+                    myPFP = dataUrl;
+                    document.getElementById('pfp-preview').src = myPFP;
+                    document.getElementById('pfp-preview').style.display = 'block';
+                });
+            }
+        }
+
+        function joinGame(session) {
+            const code = session ? session.code : document.getElementById('join-code').value.trim().toUpperCase();
+            if(!code) return alert("Enter Code");
+            
+            if(session) {
+                myID = session.id;
+                myTeam = session.team;
+                myPFP = session.pfp;
+            }
+            
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('join-screen').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            
+            // Firebase Setup for Guest
+            roomRef = db.ref('rooms/' + code);
+            
+            // Check if room exists
+            roomRef.get().then(snapshot => {
+                if (snapshot.exists()) {
+                    document.getElementById('code-display').innerText = code;
+                    document.getElementById('conn-status').style.background = "var(--green)";
+                    
+                    if(session) {
+                        addSelfToTeam(myTeam);
+                    } else {
+                        document.getElementById('team-choice-modal').classList.remove('hidden');
+                    }
+                    
+                    listenToRoom();
+                } else {
+                    alert("Room not found!");
+                    exitGame();
+                }
+            }).catch(error => {
+                console.error(error);
+                alert("Error connecting to DB");
+            });
+        }
+
+        function pickTeam(t) {
+            myTeam = t;
+            const code = document.getElementById('code-display').innerText;
+            sessionStorage.setItem('jeopardy_session', JSON.stringify({ role: 'GUEST', code, id: myID, team: myTeam, pfp: myPFP }));
+            addSelfToTeam(t);
+            document.getElementById('team-choice-modal').classList.add('hidden');
+        }
+
+        function addSelfToTeam(teamIdx) {
+            // Use Transaction to safely add player to array without overwriting others
+            const teamPfpsRef = roomRef.child(`teams/${teamIdx}/pfps`);
+            teamPfpsRef.transaction(currentPfps => {
+                if (!currentPfps) return [{ id: myID, pfp: myPFP }];
+                // Remove self if already there (re-join)
+                const filtered = currentPfps.filter(p => p.id !== myID);
+                filtered.push({ id: myID, pfp: myPFP });
+                return filtered;
+            });
+        }
+
+        // --- Firebase Logic ---
+        
+        // Host saves the entire state to Firebase
+        function saveState() {
+            if(role === 'HOST') {
+                roomRef.set(state);
+            }
+        }
+
+        // Everyone listens to the room state
+        function listenToRoom() {
+            roomRef.on('value', (snapshot) => {
+                const val = snapshot.val();
+                if (val) {
+                    // Detect new comment
+                    let newComment = null;
+                    if (val.lastComment && (!state.lastComment || val.lastComment.ts !== state.lastComment.ts)) {
+                        newComment = val.lastComment;
+                    }
+
+                    state = val;
+                    
+                    // Sanitize & Default State (Fixes crashes if DB has partial data)
+                    if (!state.teams || !Array.isArray(state.teams) || state.teams.length < 2) {
+                        state.teams = [
+                            { name: "Team 1", score: 0, abilities: { "دبل": true, "3": true, "💡": true }, pfps: [], leader: null, muted: false },
+                            { name: "Team 2", score: 0, abilities: { "دبل": true, "3": true, "💡": true }, pfps: [], leader: null, muted: false }
+                        ];
+                    }
+                    state.teams.forEach(t => { 
+                        if (!t.pfps) t.pfps = []; 
+                        if (!t.abilities) t.abilities = { "دبل": true, "3": true, "💡": true };
+                        if (t.score === undefined) t.score = 0;
+                        if (t.muted === undefined) t.muted = false;
+                    });
+                    if (!state.questions) state.questions = {};
+                    if (!state.categories) state.categories = ["Category 1", "Category 2", "Category 3", "Category 4", "Category 5"];
+
+                    renderBoard();
+                    try { updateTeams(); } catch(e) { console.error("UI Update Error:", e); }
+                    syncModal();
+                    
+                    // Show bubble after UI update to ensure PFP exists and position is correct
+                    if (newComment) {
+                        setTimeout(() => showBubble(newComment.team, newComment.id, newComment.text), 50);
+                    }
+                } else {
+                    // Room deleted
+                    if (role === 'HOST') {
+                        // Fix: If DB is empty (expired/wiped), re-seed with current default state
+                        roomRef.set(state);
+                    } else if (role === 'GUEST') {
+                        alert("Room closed by host.");
+                        exitGame();
+                    }
+                }
+            });
+        }
+
+        // --- Board Rendering ---
+        function renderBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            if (!state) state = {};
+
+            // Safety checks to prevent rendering errors
+            if (!state.categories || !Array.isArray(state.categories)) {
+                state.categories = ["Category 1", "Category 2", "Category 3", "Category 4", "Category 5"];
+            }
+            if (!state.questions) state.questions = {};
+
+            // Categories
+            state.categories.forEach((cat, idx) => {
+                const cell = document.createElement('div');
+                cell.className = 'cat-cell' + (role==='HOST'?' host-editable':'');
+                cell.innerText = cat;
+                if(role === 'HOST') {
+                    cell.onclick = () => {
+                        const n = prompt("Change Category Name:", cat);
+                        if(n) { state.categories[idx] = n; saveState(); }
+                    };
+                }
+                board.appendChild(cell);
+            });
+
+            // Tiles
+            VALUES.forEach(val => {
+                for(let col=0; col<COLS; col++) {
+                    const key = `${col}_${val}`;
+                    const q = state.questions[key] || {};
+                    const tile = document.createElement('div');
+                    
+                    let classes = "tile";
+                    if(q.answered) classes += " answered";
+                    
+                    if(state.highlight && state.highlight.key === key && !q.answered) {
+                        if(state.highlight.team === 0) classes += " glowing-green";
+                        else if(state.highlight.team === 1) classes += " glowing-yellow";
+                    }
+                    
+                    tile.className = classes;
+                    tile.innerText = val;
+                    
+                    if(role === 'HOST') {
+                        tile.onclick = () => {
+                            // Host can always open, even if answered
+                            state.highlight = null; // Stop glow
+                            state.activeQ = { col, val, key, revealed: false, timerEnd: Date.now() + 60000 };
+                            saveState();
+                        };
+                        tile.oncontextmenu = (e) => {
+                            e.preventDefault();
+                            rightClickedKey = key;
+                            const menu = document.getElementById('ctx-menu');
+                            menu.style.display = 'block';
+                            menu.style.left = e.pageX + 'px';
+                            menu.style.top = e.pageY + 'px';
+                        };
+                        addLongPress(tile, (e) => {
+                            rightClickedKey = key;
+                            const menu = document.getElementById('ctx-menu');
+                            menu.style.display = 'block';
+                            menu.style.left = e.pageX + 'px';
+                            menu.style.top = e.pageY + 'px';
+                        });
+                        tile.style.cursor = 'pointer'; // Ensure cursor is pointer for host even on answered tiles
+                    } else {
+                        // Players can see answered tiles (dark) but not click them
+                        tile.onclick = () => {
+                            // Only allow if it's this team's turn and not answered
+                            if(!q.answered && state.turn == myTeam) {
+                                // Check leader logic
+                                const t = state.teams[myTeam];
+                                if (t.leader && t.leader !== myID) return;
+                                
+                                // Write buzz to Firebase
+                                roomRef.child('highlight').set({ key, team: myTeam });
+                            }
+                        };
+                    }
+                    board.appendChild(tile);
+                }
+            });
+        }
+
+        // --- Team Updates ---
+        function updateTeams() {
+            if (!state.teams || !Array.isArray(state.teams)) return;
+            
+            // Check if kicked
+            if (role === 'GUEST') {
+                const inTeam0 = state.teams[0].pfps.some(a => a.id === myID);
+                const inTeam1 = state.teams[1].pfps.some(a => a.id === myID);
+                
+                if (inTeam0 || inTeam1) hasJoined = true;
+                
+                if (hasJoined && !inTeam0 && !inTeam1) {
+                    document.getElementById('kicked-screen').classList.remove('hidden');
+                }
+            }
+            
+            // Turn Animation & Logic
+            if (state.turn !== lastTurn) {
+                const msg = document.getElementById('turn-msg');
+                if (state.turn !== null) {
+                    msg.innerText = `${state.teams[state.turn] ? state.teams[state.turn].name : 'Team'}'s Turn`;
+                    msg.classList.remove('fade-in-out');
+                    void msg.offsetWidth; // trigger reflow
+                    msg.classList.add('fade-in-out');
+                }
+                lastTurn = state.turn;
+            }
+
+            // Update Team Box Styles
+            document.getElementById('team-box-0').className = `team-box ${state.turn === 0 ? 'active-turn-0' : ''}`;
+            document.getElementById('team-box-1').className = `team-box ${state.turn === 1 ? 'active-turn-1' : ''}`;
+            document.getElementById('hand-0').className = `hand-btn ${state.turn === 0 ? 'active' : ''} ${role!=='HOST'?'hidden':''}`;
+            document.getElementById('hand-1').className = `hand-btn ${state.turn === 1 ? 'active' : ''} ${role!=='HOST'?'hidden':''}`;
+
+            [0, 1].forEach(i => {
+                const t = state.teams[i];
+                if (!t) return;
+                document.getElementById(`name-${i}`).value = t.name;
+                document.getElementById(`score-${i}`).innerText = t.score;
+                
+                // Name Input Disable Logic
+                const nameInp = document.getElementById(`name-${i}`);
+                if(role === 'HOST' || (role === 'GUEST' && myTeam === i && t.leader === myID)) {
+                    nameInp.disabled = false;
+                } else {
+                    nameInp.disabled = true;
+                }
+
+                // PFPs
+                const pfpCont = document.getElementById(`avatars-${i}`);
+                pfpCont.innerHTML = '';
+                t.pfps.forEach(av => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'pfp-wrapper';
+                    
+                    const img = document.createElement('img');
+                    img.id = `pfp-${av.id}`; // For bubble positioning
+                    img.src = av.pfp || "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%23ccc'><rect width='100' height='100'/><text x='50' y='50' font-size='50' text-anchor='middle' dy='.3em' fill='%23555'>?</text></svg>";
+                    img.className = 'pfp-img';
+                    
+                    if(role === 'GUEST' && av.id === myID) {
+                        img.style.border = '3px solid var(--gold)'; // Highlight own PFP
+                    }
+                    
+                    if(t.leader === av.id) {
+                        const crown = document.createElement('div');
+                        crown.className = 'crown-icon';
+                        crown.innerText = '👑';
+                        wrapper.appendChild(crown);
+                    }
+
+                    if(role === 'HOST') {
+                        img.oncontextmenu = (e) => openPfpMenu(e, i, av.id);
+                        addLongPress(img, (e) => openPfpMenu({ preventDefault:()=>{}, pageX: e.pageX, pageY: e.pageY }, i, av.id));
+                    }
+                    
+                    wrapper.appendChild(img);
+                    pfpCont.appendChild(wrapper);
+                });
+
+                // Abilities
+                ['دبل', '3', '💡'].forEach(ab => {
+                    const btn = document.getElementById(`ab-${i}-${ab.toLowerCase()}`);
+                    const active = t.abilities ? t.abilities[ab.toLowerCase()] : false;
+                    
+                    if (role === 'HOST') {
+                        // Host can toggle abilities (reset one by one)
+                        btn.disabled = false;
+                        btn.style.opacity = active ? "1" : "0.3";
+                        btn.onclick = () => hostToggleAbility(i, ab.toLowerCase());
+                    } else {
+                        // Guest Logic
+                        btn.style.opacity = "";
+                        if (myTeam !== i || !active) {
+                            btn.disabled = true;
+                        } else {
+                            btn.disabled = false;
+                            btn.onclick = () => useAbility(i, ab.toLowerCase());
+                        }
+                    }
+                });
+
+                // Chat Button Logic
+                const chatBtn = document.getElementById(`chat-btn-${i}`);
+                if(role === 'HOST') {
+                    chatBtn.style.display = 'block';
+                    if(t.muted) {
+                        chatBtn.innerText = '✅';
+                        chatBtn.style.color = "var(--green)";
+                        chatBtn.title = "Unmute Chat";
+                    } else {
+                        chatBtn.innerText = '🚫';
+                        chatBtn.style.color = "var(--red)";
+                        chatBtn.title = "Mute Chat";
+                    }
+                    chatBtn.onclick = () => toggleMute(i);
+                } else {
+                    if(myTeam === i) {
+                        chatBtn.style.display = 'block';
+                        if(t.muted) {
+                            chatBtn.innerText = '🔇';
+                            chatBtn.disabled = true;
+                            chatBtn.style.filter = "grayscale(100%)";
+                            chatBtn.title = "Chat Muted";
+                            chatBtn.onclick = null;
+                            document.getElementById(`chat-area-${i}`).style.display = 'none';
+                        } else {
+                            chatBtn.innerText = '💬';
+                            chatBtn.disabled = false;
+                            chatBtn.style.filter = "none";
+                            chatBtn.title = "Chat";
+                            chatBtn.onclick = () => {
+                                const area = document.getElementById(`chat-area-${i}`);
+                                const isVisible = area.style.display === 'block';
+                                area.style.display = isVisible ? 'none' : 'block';
+                                if(!isVisible) document.getElementById(`chat-inp-${i}`).focus();
+                            };
+                        }
+                    } else {
+                        chatBtn.style.display = 'none';
+                    }
+                }
+            });
+        }
+
+        // --- Host Team Controls ---
+        function updateTeamName(i, val) { 
+            if(role === 'HOST') { state.teams[i].name = val; saveState(); }
+            else { 
+                // Guest Request: Update name directly if leader
+                const t = state.teams[i];
+                if(t.leader === myID) { roomRef.child(`teams/${i}/name`).set(val); }
+            }
+        }
+        function modScore(i, val) { state.teams[i].score += val; saveState(); }
+        function hostEditScore(i) {
+            if(role !== 'HOST') return;
+            const cur = state.teams[i].score;
+            const n = prompt("Enter new score:", cur);
+            if(n !== null && !isNaN(n)) { state.teams[i].score = parseInt(n); saveState(); }
+        }
+        function hostToggleAbility(team, ab) {
+            state.teams[team].abilities[ab] = !state.teams[team].abilities[ab];
+            saveState();
+        }
+
+        function toggleTurn(teamIdx) {
+            if (state.turn === teamIdx) {
+                state.turn = null; // Turn off if already active
+            } else {
+                state.turn = teamIdx; // Set turn
+            }
+            saveState();
+        }
+        
+        function useAbility(team, ability) {
+            if(role === 'GUEST' && myTeam === team) {
+                if(state.teams[team].abilities[ability]) {
+                    // Update specific ability node
+                    roomRef.child(`teams/${team}/abilities/${ability}`).set(false);
+                }
+            }
+        }
+
+        function hostAward(teamIdx, isCorrect) {
+            if(!state.activeQ) return;
+            const val = state.activeQ.val;
+            if(isCorrect) {
+                state.teams[teamIdx].score += val;
+                closeModal(true);
+            } else {
+                state.teams[teamIdx].score -= val;
+                saveState();
+            }
+        }
+
+        function addTime() {
+            if(state.activeQ) {
+                state.activeQ.timerEnd += 15000;
+                saveState();
+            }
+        }
+
+        // --- Question Modal Logic ---
+        function syncModal() {
+            const m = document.getElementById('q-modal');
+            if(!state.activeQ) {
+                m.style.display = 'none';
+                if(timerInterval) clearInterval(timerInterval);
+                return;
+            }
+            m.style.display = 'flex';
+            
+            // Timer Logic
+            if(timerInterval) clearInterval(timerInterval);
+            const updateTimer = () => {
+                const left = Math.max(0, Math.ceil((state.activeQ.timerEnd - Date.now()) / 1000));
+                document.getElementById('timer-val').innerText = left;
+                const toMsg = document.getElementById('timeout-msg');
+                if(left === 0) {
+                    document.getElementById('timer-val').style.color = "red";
+                    toMsg.classList.remove('hidden');
+                    
+                    // Host Auto-Extend Logic
+                    if(role === 'HOST' && !state.activeQ.extended) {
+                        state.activeQ.timerEnd += 15000;
+                        state.activeQ.extended = true;
+                        saveState();
+                    }
+                } else {
+                    document.getElementById('timer-val').style.color = "var(--gold)";
+                    toMsg.classList.add('hidden');
+                }
+            };
+            updateTimer();
+            timerInterval = setInterval(updateTimer, 500);
+            
+            const key = state.activeQ.key;
+            const data = state.questions[key] || {};
+            
+            document.getElementById('q-meta').innerText = `${state.categories[state.activeQ.col]} - ${state.activeQ.val}`;
+            document.getElementById('q-text').innerText = data.q || "(Question Empty)";
+            document.getElementById('q-ans').innerText = data.a || "Answer";
+            
+            const img = document.getElementById('q-img');
+            const noImg = document.getElementById('q-no-img');
+            if(data.image) {
+                img.src = data.image; img.style.display = 'block'; noImg.style.display='none';
+            } else {
+                img.style.display = 'none'; noImg.style.display = 'block';
+            }
+
+            const ansBox = document.getElementById('q-ans');
+            if(state.activeQ.revealed) ansBox.classList.add('show');
+            else ansBox.classList.remove('show');
+        }
+
+        function revealAnswer() {
+            if(state.activeQ) { state.activeQ.revealed = true; saveState(); }
+        }
+
+        function closeModal(markAnswered) {
+            if(state.activeQ) {
+                const key = state.activeQ.key;
+                if(!state.questions[key]) state.questions[key] = {};
+                // If Host clicks "Finish", mark answered. If "Reset", unanswer.
+                state.questions[key].answered = markAnswered;
+                state.activeQ = null;
+                
+                // Auto-switch turn
+                if (state.turn === 0) state.turn = 1;
+                else if (state.turn === 1) state.turn = 0;
+                
+                saveState();
+            }
+        }
+
+        // --- Edit / Images ---
+        function openEditModal() {
+            let key = rightClickedKey;
+            if(state.activeQ) key = state.activeQ.key;
+            
+            if(!key) return;
+            const data = state.questions[key] || {};
+            document.getElementById('inp-q').value = data.q || "";
+            document.getElementById('inp-a').value = data.a || "";
+            document.getElementById('edit-modal').style.display = 'flex';
+            document.getElementById('ctx-menu').style.display = 'none';
+        }
+
+        function saveEdit() {
+            let key = rightClickedKey;
+            if(state.activeQ) key = state.activeQ.key;
+            
+            if(!state.questions[key]) state.questions[key] = {};
+            state.questions[key].q = document.getElementById('inp-q').value;
+            state.questions[key].a = document.getElementById('inp-a').value;
+            
+            document.getElementById('edit-modal').style.display = 'none';
+            saveState();
+        }
+
+        function uploadModalImg() {
+            const f = document.getElementById('modal-img-upload').files[0];
+            if(f && state.activeQ) {
+                // Optimized quality for modal images
+                compressImage(f, 800, 0.7, (dataUrl) => {
+                    const k = state.activeQ.key;
+                    if(!state.questions[k]) state.questions[k] = {};
+                    state.questions[k].image = dataUrl;
+                    saveState();
+                });
+            }
+        }
+
+        function deleteModalImg() {
+             if(state.activeQ) {
+                 const k = state.activeQ.key;
+                 if(state.questions[k]) { state.questions[k].image = null; saveState(); }
+             }
+        }
+
+        function resetTileFromCtx() {
+            if(rightClickedKey && state.questions[rightClickedKey]) {
+                state.questions[rightClickedKey].answered = false;
+                document.getElementById('ctx-menu').style.display = 'none';
+                saveState();
+            }
+        }
+
+        function resetGame() {
+            if(confirm("Delete saved game and restart?")) {
+                localStorage.removeItem('jeopardy_room_code');
+                localStorage.removeItem('jeopardy_role');
+                sessionStorage.removeItem('jeopardy_session');
+                // Clear DB
+                if(roomRef) roomRef.remove().then(() => location.reload());
+                else location.reload();
+            }
+        }
+
+        // --- PFP Context Menu ---
+        function openPfpMenu(e, teamIdx, pId) {
+            e.preventDefault();
+            rightClickedPFP = { team: teamIdx, id: pId };
+            const menu = document.getElementById('pfp-ctx-menu');
+            const isLeader = state.teams[teamIdx].leader === pId;
+            menu.children[0].innerText = isLeader ? '👑 Remove Lead' : '👑 Give Lead';
+            menu.style.display = 'block';
+            menu.style.left = e.pageX + 'px';
+            menu.style.top = e.pageY + 'px';
+        }
+
+        function toggleLeader() {
+            if(!rightClickedPFP) return;
+            const t = state.teams[rightClickedPFP.team];
+            // Toggle: if already leader, remove. Else, set.
+            if(t.leader === rightClickedPFP.id) t.leader = null;
+            else t.leader = rightClickedPFP.id;
+            
+            document.getElementById('pfp-ctx-menu').style.display = 'none';
+            saveState();
+        }
+
+        function kickPlayer() {
+            if(!rightClickedPFP) return;
+            const t = state.teams[rightClickedPFP.team];
+            t.pfps = t.pfps.filter(a => a.id !== rightClickedPFP.id);
+            if(t.leader === rightClickedPFP.id) t.leader = null;
+            
+            // We don't need explicit notify, the player will see they are removed from state
+            
+            document.getElementById('pfp-ctx-menu').style.display = 'none';
+            saveState();
+        }
+
+        // --- Chat & Mute ---
+        function sendComment(teamIdx, input) {
+            const txt = input.value.trim();
+            if(txt && !state.teams[teamIdx].muted) {
+                roomRef.child('lastComment').set({ team: teamIdx, id: myID, text: txt, ts: Date.now() });
+                input.value = '';
+                document.getElementById(`chat-area-${teamIdx}`).style.display = 'none';
+            }
+        }
+
+        function toggleMute(teamIdx) {
+            state.teams[teamIdx].muted = !state.teams[teamIdx].muted;
+            saveState();
+        }
+
+        function showBubble(team, id, text) {
+            const img = document.getElementById(`pfp-${id}`);
+            if(img) {
+                const rect = img.getBoundingClientRect();
+                const b = document.createElement('div');
+                b.className = 'chat-bubble';
+                b.innerText = text;
+                
+                // Append to body to prevent clipping and deletion during re-renders
+                b.style.position = 'fixed';
+                b.style.left = (rect.right - 20) + 'px';
+                b.style.top = 'auto';
+                b.style.bottom = (window.innerHeight - rect.top + 10) + 'px'; 
+                
+                document.body.appendChild(b);
+                setTimeout(() => b.remove(), 6000);
+            }
+        }
+
+        function exitGame() {
+            if(confirm("Exit game session?")) {
+                localStorage.removeItem('jeopardy_room_code');
+                localStorage.removeItem('jeopardy_role');
+                sessionStorage.removeItem('jeopardy_session');
+                location.reload();
+            }
+        }
+
+        // Close menus
+        document.addEventListener('click', e => {
+            if(!e.target.closest('.tile')) document.getElementById('ctx-menu').style.display = 'none';
+            if(!e.target.closest('.pfp-img')) document.getElementById('pfp-ctx-menu').style.display = 'none';
+        });
+
+        // Auto-load session
+        window.onload = () => {
+            // Check for persistent Host session
+            const savedCode = localStorage.getItem('jeopardy_room_code');
+            const savedRole = localStorage.getItem('jeopardy_role');
+            
+            const session = JSON.parse(sessionStorage.getItem('jeopardy_session'));
+            
+            if (savedCode && savedRole === 'HOST') {
+                startHostSession(savedCode, false);
+            } else if(session) {
+                if(session.role === 'HOST') {
+                    startHostSession(session.code, false);
+                } else if(session.role === 'GUEST') {
+                    joinGame(session);
+                }
+            }
+        };
+        
+    </script>
+</body>
+</html>
